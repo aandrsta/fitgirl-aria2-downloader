@@ -2,7 +2,7 @@
 
 ## what you need
 
-- **Windows** with [Python 3.13 or newer](https://www.python.org/downloads/windows/). make sure `python.exe` works in PowerShell. 
+- **Windows** with [Python 3.10 or newer](https://www.python.org/downloads/windows/). make sure `python.exe` works in PowerShell.
 - **[aria2](https://github.com/aria2/aria2/releases)**. put `aria2c.exe` one folder above `run.cmd`. 
 - **Chrome** with the [extension](./extension/) enabled. the script opens links in your default browser, so use the same browser profile you installed it in.
 - **enough disk space** for the files you picked. the queue stops starting new downloads when your storage is less than 2 GiB. leave extra room if you're unpacking the archives too.

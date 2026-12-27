@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -24,10 +25,21 @@ MUSIC = re.compile(r"(?:^|[^a-z0-9])(?:sound[ _.-]*tracks?|ost|music[ _.-]*pack)
 CREDIT = re.compile(r"[_ .-]*fitgirl-repacks\.site[_ .-]*", re.I)
 
 
+def reserved_name(name):
+    """Check one Windows filename, including on Python versions before 3.13."""
+    if re.search(r'[\x00-\x1f<>:"/\\|?*\x7f]', name):
+        return True
+    if hasattr(os.path, "isreserved"):
+        return os.path.isreserved(name)
+    if name.endswith((" ", ".")) and name not in (".", ".."):
+        return True
+    device = name.partition(".")[0].rstrip(" ").upper()
+    return bool(re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9\u00b9\u00b2\u00b3]", device))
+
+
 def safe_name(name):
     if (not name or name in {".", ".."} or name != name.strip() or
-            os.path.isreserved(name) or re.search(r'[\x00-\x1f<>:"/\\|?*\x7f]', name)
-            or name.endswith(".") or len(name) > 190):
+            reserved_name(name) or len(name) > 190):
         raise ValueError("Windows can't use this name - " + repr(name[:100]))
     return name
 
@@ -110,7 +122,7 @@ def title_hint(groups):
     stem = volume(main[0][0])[0]
     title = CREDIT.sub(" ", stem).replace("_", " ")
     title = " ".join(title.split()).strip(" .-")[:80].rstrip(" .")
-    return title if title and not os.path.isreserved(title) else "Archive"
+    return title if title and not reserved_name(title) else "Archive"
 
 
 def read_text(path):
@@ -129,9 +141,19 @@ def read_inbox():
     return parse(text)
 
 
+def is_junction(path):
+    if hasattr(path, "is_junction"):
+        return path.is_junction()
+    # Older Python versions expose the junction tag through lstat().
+    try:
+        return path.lstat().st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+    except FileNotFoundError:
+        return False
+
+
 def within(folder, name):
     path = folder / safe_name(name)
-    if path.is_symlink() or path.is_junction() or path.resolve().parent != folder.resolve():
+    if path.is_symlink() or is_junction(path) or path.resolve().parent != folder.resolve():
         raise ValueError(f"Can't use this path safely - {path}")
     return path
 
@@ -175,7 +197,7 @@ def choose_folder(title, items):
                 root = default
             if not root.is_absolute() or str(root).startswith(("\\\\?\\", "\\\\.\\")):
                 raise ValueError(r"Use a full folder path, like E:\Games.")
-            if any(os.path.isreserved(part) for part in root.parts[1:]):
+            if any(reserved_name(part) for part in root.parts[1:]):
                 raise ValueError("That path contains a name Windows can't use.")
             root = root.resolve()
             folder = within(root, title)
